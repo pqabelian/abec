@@ -39,6 +39,9 @@ func pqringctxAutCoinbaseTxGen(pp *pqringctxapi.PublicParameter, cryptoScheme ab
 	//	parse AutTxOutputDesc to pqringctx.CtxTxOutputDesc
 	ctxTxOutputDesc := make([]*pqringctxapi.CtxTxOutputDesc, len(autTxOutputDescs))
 	for j := 0; j < len(autTxOutputDescs); j++ {
+		if autTxOutputDescs[j] == nil {
+			return nil, fmt.Errorf("pqringctxAutCoinbaseTxGen: autTxOutputDescs[%d] is nil", j)
+		}
 
 		// The rules of (txoVersion, autTxoType) need to be checked, since the ring-rules need this.
 		err = pqringctxAutRuleCheckOnAutTxoVersionType(pp, autScriptVersion, autTxOutputDescs[j].AutTxoType())
@@ -106,19 +109,23 @@ func pqringctxAutCoinbaseTxVerify(pp *pqringctxapi.PublicParameter, autCoinbaseT
 
 	ctxTxos := make([]pqringctxapi.CtxTxo, len(autCoinbaseTx.TxOuts))
 	for j := 0; j < len(autCoinbaseTx.TxOuts); j++ {
-
 		autTxo := autCoinbaseTx.TxOuts[j]
+		if autTxo == nil {
+			return fmt.Errorf("pqringctxAutCoinbaseTxVerify: autCoinbaseTx.TxOuts[%d] is nil", j)
+		}
 
 		if autTxo.Version != autCoinbaseTx.Version {
 			return fmt.Errorf("pqringctxAutCoinbaseTxVerify: autCoinbaseTx.TxOuts[%d].Version (%d) != autCoinbaseTx.Version (%d)",
 				j, autTxo.Version, autCoinbaseTx.Version)
 		}
 
-		// todo: 2025.12.22 future refactor the architecture for Aut.
-		autTxoType, err := pqringctxGetAutTxoType(pp, autTxo)
+		// Deserialize once and validate (Version, autTxoType) before passing to CtxCoinbaseTxVerify.
+		ctxTxos[j], err = pqringctxapi.DeserializeCtxTxo(pp, autTxo.TxoScript)
 		if err != nil {
 			return err
 		}
+
+		autTxoType := ctxTxos[j].CtxTxoType()
 
 		// The rules of (txoVersion, autTxoType) need to be checked, since the ring-rules need this.
 		err = pqringctxAutRuleCheckOnAutTxoVersionType(pp, autTxo.Version, autTxoType)
@@ -126,11 +133,6 @@ func pqringctxAutCoinbaseTxVerify(pp *pqringctxapi.PublicParameter, autCoinbaseT
 			return fmt.Errorf("pqringctxAutCoinbaseTxVerify: autCoinbaseTx.TxOuts[%d]'s (Version, autTxoType) (%d, %d) "+
 				"fail to pass the AutRuleCheckOnTxoVersionType: %v",
 				j, autTxo.Version, autTxoType, err)
-		}
-
-		ctxTxos[j], err = pqringctxapi.DeserializeCtxTxo(pp, autTxo.TxoScript)
-		if err != nil {
-			return err
 		}
 	}
 
@@ -176,6 +178,9 @@ func pqringctxAutTransferTxGen(pp *pqringctxapi.PublicParameter, cryptoScheme ab
 	// ctxTxInputDescs
 	ctxTxInputDescs := make([]*pqringctxapi.CtxTxInputDesc, inputNum)
 	for i := 0; i < inputNum; i++ {
+		if autTxInputDescs[i] == nil || autTxInputDescs[i].autTxo == nil {
+			return nil, fmt.Errorf("pqringctxAutTransferTxGen: autTxInputDescs[%d] or its autTxo is nil", i)
+		}
 
 		err = pqringctxAutRuleCheckOnTxInputVersion(pp, autScriptVersion, autTxInputDescs[i].autTxo.Version)
 		if err != nil {
@@ -209,6 +214,9 @@ func pqringctxAutTransferTxGen(pp *pqringctxapi.PublicParameter, cryptoScheme ab
 	//	ctxTxOutputDescs
 	ctxTxOutputDescs := make([]*pqringctxapi.CtxTxOutputDesc, outputNum)
 	for j := 0; j < outputNum; j++ {
+		if autTxOutputDescs[j] == nil {
+			return nil, fmt.Errorf("pqringctxAutTransferTxGen: autTxOutputDescs[%d] is nil", j)
+		}
 		if autTxOutputDescs[j].autTxoType == AutTxoTypeHidden {
 			if len(autTxOutputDescs[j].coinValuePublicKey) == 0 {
 				// only fore AutTxoTypeHidden, the coinValuePublicKey could be nil.
@@ -296,6 +304,9 @@ func pqringctxAutTransferTxVerify(pp *pqringctxapi.PublicParameter, autTransferT
 	//	txInputs
 	ctxTxInputs := make([]pqringctxapi.CtxTxo, inputNum)
 	for i := 0; i < inputNum; i++ {
+		if autTransferTx.TxIns[i] == nil {
+			return fmt.Errorf("pqringctxAutTransferTxVerify: autTransferTx.TxIns[%d] is nil", i)
+		}
 		err = pqringctxAutRuleCheckOnTxInputVersion(pp, autTransferTx.Version, autTransferTx.TxIns[i].Version)
 		if err != nil {
 			return fmt.Errorf("pqringctxAutTransferTxVerify: autTransferTx.Version is %d, "+
@@ -315,6 +326,9 @@ func pqringctxAutTransferTxVerify(pp *pqringctxapi.PublicParameter, autTransferT
 	ctxTxos := make([]pqringctxapi.CtxTxo, outputNum)
 	for j := 0; j < outputNum; j++ {
 		autTxo := autTransferTx.TxOuts[j]
+		if autTxo == nil {
+			return fmt.Errorf("pqringctxAutTransferTxVerify: autTransferTx.TxOuts[%d] is nil", j)
+		}
 
 		// Rule check!
 		if autTxo.Version != autTransferTx.Version {
@@ -323,11 +337,13 @@ func pqringctxAutTransferTxVerify(pp *pqringctxapi.PublicParameter, autTransferT
 			//	The output Txos of a transaction should have the same version as the transaction.
 		}
 
-		// autTxoType, err := GetAutTxoType(autTxo)
-		autTxoType, err := pqringctxGetAutTxoType(pp, autTxo)
+		// Deserialize once and validate (Version, autTxoType) before passing to CtxTransferTxVerify.
+		ctxTxos[j], err = pqringctxapi.DeserializeCtxTxo(pp, autTxo.TxoScript)
 		if err != nil {
 			return err
 		}
+
+		autTxoType := ctxTxos[j].CtxTxoType()
 
 		// The rules of (txoVersion, autTxoType) need to be checked, since the ring-rules need this.
 		err = pqringctxAutRuleCheckOnAutTxoVersionType(pp, autTxo.Version, autTxoType)
@@ -335,11 +351,6 @@ func pqringctxAutTransferTxVerify(pp *pqringctxapi.PublicParameter, autTransferT
 			return fmt.Errorf("pqringctxTransferTxVerify: autTransferTx.TxOuts[%d]'s (Version, autTxoType) (%d, %d) "+
 				"fail to pass the AutRuleCheckOnTxoVersionType: %v",
 				j, autTxo.Version, autTxoType, err)
-		}
-
-		ctxTxos[j], err = pqringctxapi.DeserializeCtxTxo(pp, autTxo.TxoScript)
-		if err != nil {
-			return err
 		}
 	}
 
@@ -368,6 +379,9 @@ func pqringctxAutTransferTxVerify(pp *pqringctxapi.PublicParameter, autTransferT
 // pqringctxGetAutTxoType returns the AutTxoType of the input *wire.AutTxo.
 // ctx review done 2025.12.21
 func pqringctxGetAutTxoType(pp *pqringctxapi.PublicParameter, autTxo *autwire.AutTxo) (AutTxoType, error) {
+	if autTxo == nil {
+		return pqringctxapi.CtxTxoTypeHidden, fmt.Errorf("pqringctxGetAutTxoType: autTxo is nil")
+	}
 	ctxTxo, err := pqringctxapi.DeserializeCtxTxo(pp, autTxo.TxoScript)
 	if err != nil {
 		return pqringctxapi.CtxTxoTypeHidden, err
@@ -388,6 +402,9 @@ func pqringctxGetAutTxoScriptSize(pp *pqringctxapi.PublicParameter, autTxoType A
 // ctx review done 2025.12.22
 func pqringctxExtractValueFromAutTxo(pp *pqringctxapi.PublicParameter, cryptoScheme abecryptoxparam.CryptoScheme,
 	autTxo *autwire.AutTxo, cryptoValuePublicKey []byte, cryptoValueSecretKey []byte) (value uint64, err error) {
+	if autTxo == nil {
+		return 0, fmt.Errorf("pqringctxExtractValueFromAutTxo: autTxo is nil")
+	}
 	cryptoSchemeByAutScriptVersion, err := abecryptoxparamctx.GetCryptoSchemeByAutScriptVersion(autTxo.Version)
 	if err != nil {
 		return 0, err

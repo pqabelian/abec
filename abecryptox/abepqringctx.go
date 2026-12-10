@@ -95,16 +95,21 @@ func pqringctxCoinbaseTxVerify(pp *pqringctxapi.PublicParameter, coinbaseTx *wir
 	txoMLPs := make([]pqringctxapi.TxoMLP, len(coinbaseTx.TxOuts))
 	for i := 0; i < len(coinbaseTx.TxOuts); i++ {
 		txOut := coinbaseTx.TxOuts[i]
+		if txOut == nil {
+			return fmt.Errorf("pqringctxCoinbaseTxVerify: coinbaseTx.TxOuts[%d] is nil", i)
+		}
 		if txOut.Version != coinbaseTx.Version {
 			return fmt.Errorf("pqringctxCoinbaseTxVerify: coinbaseTx.TxOuts[%d].Version (%d) != coinbaseTx.Version (%d)",
 				i, txOut.Version, coinbaseTx.Version)
 		}
 
-		// The rules of (txoVersion, PrivacyLevel) need to be checked, since the ring-rules need this.
-		// todo: 2025.12.22 future refactor the architecture
-		// todo: 2025.12.22 future move the txoMLPs[i], err = pqringctxapi.DeserializeTxo(pp, txOut.TxoScript) here
+		// Deserialize once and validate (Version, PrivacyLevel) before passing to CoinbaseTxVerify.
+		txoMLPs[i], err = pqringctxapi.DeserializeTxo(pp, txOut.TxoScript)
+		if err != nil {
+			return err
+		}
 
-		privacyLevel, err := GetTxoPrivacyLevel(txOut)
+		privacyLevel, err := abecryptoxkey.GetPrivacyLevelFromCoinAddressType(txoMLPs[i].CoinAddressType())
 		if err != nil {
 			return err
 		}
@@ -113,11 +118,6 @@ func pqringctxCoinbaseTxVerify(pp *pqringctxapi.PublicParameter, coinbaseTx *wir
 			return fmt.Errorf("pqringctxCoinbaseTxVerify: coinbaseTx.TxOuts[%d]'s (Version, privacyLevel) (%d, %d) "+
 				"fail to pass the RuleCheckOnTxoVersionPrivacyLevel: %v",
 				i, txOut.Version, privacyLevel, err)
-		}
-
-		txoMLPs[i], err = pqringctxapi.DeserializeTxo(pp, txOut.TxoScript)
-		if err != nil {
-			return err
 		}
 	}
 
@@ -256,6 +256,9 @@ func pqringctxTransferTxGenByRandSeeds(pp *pqringctxapi.PublicParameter, cryptoS
 // todo: review CryptoValueSecretKeyParse
 // ctx review done 2025.12.22
 func pqringctxTransferTxGenByKeys(pp *pqringctxapi.PublicParameter, cryptoScheme abecryptoxparam.CryptoScheme, abeTxInputDescs []*AbeTxInputDescByKeys, abeTxOutputDescs []*AbeTxOutputDesc, transferTxMsgTemplate *wire.MsgTxAbe) (*wire.MsgTxAbe, error) {
+	if transferTxMsgTemplate == nil {
+		return nil, fmt.Errorf("pqringctxTransferTxGen: transferTxMsgTemplate is nil")
+	}
 	// just redundant double check
 	cryptoSchemeFromTxVersion, err := abecryptoxparam.GetCryptoSchemeByTxVersion(transferTxMsgTemplate.Version)
 	if err != nil {
@@ -279,6 +282,16 @@ func pqringctxTransferTxGenByKeys(pp *pqringctxapi.PublicParameter, cryptoScheme
 	// cryptoTxInputDescs
 	cryptoTxInputDescs := make([]*pqringctxapi.TxInputDescMLP, inputNum)
 	for i := 0; i < inputNum; i++ {
+		if abeTxInputDescs[i] == nil || abeTxInputDescs[i].txoRing == nil {
+			return nil, fmt.Errorf("pqringctxTransferTxGen: abeTxInputDescs[%d] or its txoRing is nil", i)
+		}
+		if int(abeTxInputDescs[i].sidx) >= len(abeTxInputDescs[i].txoRing.TxOuts) {
+			return nil, fmt.Errorf("pqringctxTransferTxGen: abeTxInputDescs[%d].sidx (%d) exceeds the ring size (%d)", i, abeTxInputDescs[i].sidx, len(abeTxInputDescs[i].txoRing.TxOuts))
+		}
+		if transferTxMsgTemplate.TxIns[i] == nil {
+			return nil, fmt.Errorf("pqringctxTransferTxGen: transferTxMsgTemplate.TxIns[%d] is nil", i)
+		}
+
 		txInRingVersion := transferTxMsgTemplate.TxIns[i].PreviousOutPointRing.Version
 		err = pqringctxRuleCheckOnTxInputVersion(pp, txInRingVersion, transferTxMsgTemplate.Version)
 		if err != nil {
@@ -291,6 +304,9 @@ func pqringctxTransferTxGenByKeys(pp *pqringctxapi.PublicParameter, cryptoScheme
 		lgrTxoList := make([]*pqringctxapi.LgrTxoMLP, len(abeTxInputDescs[i].txoRing.TxOuts))
 		ringId := abeTxInputDescs[i].txoRing.RingId()
 		for j := 0; j < len(abeTxInputDescs[i].txoRing.TxOuts); j++ {
+			if abeTxInputDescs[i].txoRing.TxOuts[j] == nil {
+				return nil, fmt.Errorf("pqringctxTransferTxGen: abeTxInputDescs[%d].txoRing.TxOuts[%d] is nil", i, j)
+			}
 			if abeTxInputDescs[i].txoRing.TxOuts[j].Version != txInRingVersion {
 				return nil, fmt.Errorf("pqringctxTransferTxGen: abeTxInputDescs[%d].txoRing.TxOuts[%d].Version does not match transferTxMsgTemplate.TxIns[%d].PreviousOutPointRing.Version", i, j, i)
 			}
@@ -425,6 +441,9 @@ func pqringctxTransferTxGenByKeys(pp *pqringctxapi.PublicParameter, cryptoScheme
 	//	cryptoTxOutputDescs
 	cryptoTxOutputDescs := make([]*pqringctxapi.TxOutputDescMLP, outputNum)
 	for j := 0; j < outputNum; j++ {
+		if abeTxOutputDescs[j] == nil {
+			return nil, fmt.Errorf("pqringctxTransferTxGen: abeTxOutputDescs[%d] is nil", j)
+		}
 		privacyLevel, coinAddress, coinValuePublicKey, err := abecryptoxkey.CryptoAddressParse(abeTxOutputDescs[j].cryptoAddress)
 		if err != nil {
 			return nil, err
@@ -503,6 +522,13 @@ func pqringctxTransferTxVerify(pp *pqringctxapi.PublicParameter, transferTx *wir
 	//	txInputs
 	cryptoTxInputMLPs := make([]*pqringctxapi.TxInputMLP, inputNum)
 	for i := 0; i < inputNum; i++ {
+		if transferTx.TxIns[i] == nil {
+			return fmt.Errorf("pqringctxTransferTxVerify: transferTx.TxIns[%d] is nil", i)
+		}
+		if abeTxInDetails[i] == nil {
+			return fmt.Errorf("pqringctxTransferTxVerify: abeTxInDetails[%d] is nil", i)
+		}
+
 		err = pqringctxRuleCheckOnTxInputVersion(pp, transferTx.TxIns[i].PreviousOutPointRing.Version, transferTx.Version)
 		if err != nil {
 			return fmt.Errorf("pqringctxTransferTxVerify: transferTx.TxIns[%d].PreviousOutPointRing.Version (%d) and , "+
@@ -529,6 +555,9 @@ func pqringctxTransferTxVerify(pp *pqringctxapi.PublicParameter, transferTx *wir
 
 		lgrTxoList := make([]*pqringctxapi.LgrTxoMLP, len(abeTxInDetails[i].txoList))
 		for j := 0; j < len(abeTxInDetails[i].txoList); j++ {
+			if abeTxInDetails[i].txoList[j] == nil {
+				return fmt.Errorf("pqringctxTransferTxVerify: abeTxInDetails[%d].txoList[%d] is nil", i, j)
+			}
 			if abeTxInDetails[i].txoList[j].Version != transferTx.TxIns[i].PreviousOutPointRing.Version {
 				return fmt.Errorf("pqringctxTransferTxVerify: abeTxInDetails[%d].txoList[%d].Version (%d) is different from transferTx.TxIns[%d].PreviousOutPointRing.Version (%d)",
 					i, j, abeTxInDetails[i].txoList[j].Version, i, transferTx.TxIns[i].PreviousOutPointRing.Version)
@@ -550,6 +579,9 @@ func pqringctxTransferTxVerify(pp *pqringctxapi.PublicParameter, transferTx *wir
 	cryptoTxoMLPs := make([]pqringctxapi.TxoMLP, outputNum)
 	for j := 0; j < outputNum; j++ {
 		txOut := transferTx.TxOuts[j]
+		if txOut == nil {
+			return fmt.Errorf("pqringctxTransferTxVerify: transferTx.TxOuts[%d] is nil", j)
+		}
 
 		if txOut.Version != transferTx.Version {
 			return fmt.Errorf("pqringctxTransferTxVerify: transferTx.TxOuts[%d].Version (%d) != transferTx.Version (%d)",
@@ -557,13 +589,13 @@ func pqringctxTransferTxVerify(pp *pqringctxapi.PublicParameter, transferTx *wir
 			//	RULE: The output Txos of a transaction should have the same version as the transaction.
 		}
 
-		// The rules of (txoVersion, PrivacyLevel) need to be checked, since the ring-rules need this.
+		// Deserialize once and validate (Version, PrivacyLevel) before passing to TransferTxVerify.
+		cryptoTxoMLPs[j], err = pqringctxapi.DeserializeTxo(pp, txOut.TxoScript)
+		if err != nil {
+			return err
+		}
 
-		// todo: 2025.12.22 refactor the architecture to avoid call GetTxoPrivacyLevel
-		// todo: 2025.12.22 refactor call pqringctxGetTxoPrivacyLevel rather than GetTxoPrivacyLeve,
-		// based on the design that only pqringctx case will come here.
-
-		privacyLevel, err := GetTxoPrivacyLevel(txOut)
+		privacyLevel, err := abecryptoxkey.GetPrivacyLevelFromCoinAddressType(cryptoTxoMLPs[j].CoinAddressType())
 		if err != nil {
 			return err
 		}
@@ -572,11 +604,6 @@ func pqringctxTransferTxVerify(pp *pqringctxapi.PublicParameter, transferTx *wir
 			return fmt.Errorf("pqringctxTransferTxVerify: transferTx.TxOuts[%d]'s (Version, privacyLevel) (%d, %d) "+
 				"fail to pass the RuleCheckOnTxoVersionPrivacyLevel: %v",
 				j, txOut.Version, privacyLevel, err)
-		}
-
-		cryptoTxoMLPs[j], err = pqringctxapi.DeserializeTxo(pp, txOut.TxoScript)
-		if err != nil {
-			return err
 		}
 	}
 
@@ -611,25 +638,17 @@ func pqringctxTransferTxVerify(pp *pqringctxapi.PublicParameter, transferTx *wir
 // reviewed on 2023.12.21
 // ctx revuew done 2025.12.22
 func pqringctxLedgerTxoIdGen(ringId wire.RingId, index uint8, txoVersion uint32) []byte {
-	w := bytes.NewBuffer(make([]byte, 0, chainhash.HashSize+1))
-	var err error
-	// ringId
-	_, err = w.Write(ringId[:])
-	if err != nil {
-		return nil
-	}
-	// index
-	err = w.WriteByte(index)
-	if err != nil {
-		return nil
-	}
+	var buf [chainhash.HashSize + 1]byte
+	copy(buf[:chainhash.HashSize], ringId[:])
+	buf[chainhash.HashSize] = index
+
 	// todo: in Aconcagua fork, here need use SHA3-256 while using DoubleHash to have backward compatibility
 	if txoVersion >= wire.TxVersion_Height_464000_Aconcagua {
-		lgrTxoIdHash := chainhash.ChainHash(w.Bytes())
+		lgrTxoIdHash := chainhash.ChainHash(buf[:])
 		return lgrTxoIdHash[:]
 	}
 
-	return chainhash.DoubleHashB(w.Bytes())
+	return chainhash.DoubleHashB(buf[:])
 }
 
 //	helper functions	end
