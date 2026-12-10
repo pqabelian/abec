@@ -16,6 +16,9 @@ import (
 // reviewed on 2023.12.07
 // reviewed on 2023.12.21
 func CoinbaseTxGen(abeTxOutputDescs []*AbeTxOutputDesc, coinbaseTxMsgTemplate *wire.MsgTxAbe) (*wire.MsgTxAbe, error) {
+	if coinbaseTxMsgTemplate == nil {
+		return nil, fmt.Errorf("CoinbaseTxGen: coinbaseTxMsgTemplate is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(coinbaseTxMsgTemplate.Version)
 	if err != nil {
 		return nil, err
@@ -53,6 +56,9 @@ func CoinbaseTxGen(abeTxOutputDescs []*AbeTxOutputDesc, coinbaseTxMsgTemplate *w
 // refactored on 2024.01.08, using err == nil or not to denote valid or invalid
 // todo: review
 func CoinbaseTxVerify(coinbaseTx *wire.MsgTxAbe) error {
+	if coinbaseTx == nil {
+		return fmt.Errorf("CoinbaseTxVerify: coinbaseTx is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(coinbaseTx.Version)
 	if err != nil {
 		return err
@@ -168,6 +174,9 @@ func CreateTransferTxMsgTemplateByKeys(txVersion uint32, abeTxInputDescs []*AbeT
 // TransferTxGenByRootSeeds generates a wire.MsgTxAbe by using the (Root Seeds, CoinDetectorRootKey) to spend the coins.
 // reviewed on 2023.12.31
 func TransferTxGenByRootSeeds(abeTxInputDescs []*AbeTxInputDescByRootSeeds, abeTxOutputDescs []*AbeTxOutputDesc, transferTxMsgTemplate *wire.MsgTxAbe) (*wire.MsgTxAbe, error) {
+	if transferTxMsgTemplate == nil {
+		return nil, fmt.Errorf("TransferTxGenByRootSeeds: transferTxMsgTemplate is nil")
+	}
 
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(transferTxMsgTemplate.Version)
 	if err != nil {
@@ -187,6 +196,9 @@ func TransferTxGenByRootSeeds(abeTxInputDescs []*AbeTxInputDescByRootSeeds, abeT
 }
 
 func TransferTxGenByRandSeeds(abeTxInputDescs []*AbeTxInputDescByRandSeeds, abeTxOutputDescs []*AbeTxOutputDesc, transferTxMsgTemplate *wire.MsgTxAbe) (*wire.MsgTxAbe, error) {
+	if transferTxMsgTemplate == nil {
+		return nil, fmt.Errorf("TransferTxGenByRandSeeds: transferTxMsgTemplate is nil")
+	}
 
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(transferTxMsgTemplate.Version)
 	if err != nil {
@@ -208,6 +220,9 @@ func TransferTxGenByRandSeeds(abeTxInputDescs []*AbeTxInputDescByRandSeeds, abeT
 // TransferTxGenByKeys generates a new MsgTxAbe by filling the TxIns[].serialNumber, TxOuts[], and the TxWitness of the input transferTxMsgTemplate.
 // reviewed on 2023.12.21
 func TransferTxGenByKeys(abeTxInputDescs []*AbeTxInputDescByKeys, abeTxOutputDescs []*AbeTxOutputDesc, transferTxMsgTemplate *wire.MsgTxAbe) (*wire.MsgTxAbe, error) {
+	if transferTxMsgTemplate == nil {
+		return nil, fmt.Errorf("TransferTxGenByKeys: transferTxMsgTemplate is nil")
+	}
 
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(transferTxMsgTemplate.Version)
 	if err != nil {
@@ -224,6 +239,9 @@ func TransferTxGenByKeys(abeTxInputDescs []*AbeTxInputDescByKeys, abeTxOutputDes
 		pqringctAbeTxOutputDescs := make([]*abecrypto.AbeTxOutputDesc, len(abeTxOutputDescs))
 		for i := 0; i < len(abeTxInputDescs); i++ {
 			abeTxInputDesc := abeTxInputDescs[i]
+			if abeTxInputDesc == nil || abeTxInputDesc.txoRing == nil {
+				return nil, fmt.Errorf("TransferTxGenByKeys: abeTxInputDescs[%d] or its txoRing is nil", i)
+			}
 			ringId := abeTxInputDesc.txoRing.RingId()
 			pqringctAbeTxInputDescs[i] = abecrypto.NewAbeTxInputDescWithFullRing(&ringId, abeTxInputDesc.txoRing, abeTxInputDesc.sidx,
 				abeTxInputDesc.cryptoAddress, abeTxInputDesc.cryptoSpsk, abeTxInputDesc.cryptoSnsk, abeTxInputDesc.cryptoVsk,
@@ -254,6 +272,9 @@ func TransferTxGenByKeys(abeTxInputDescs []*AbeTxInputDescByKeys, abeTxOutputDes
 // TransferTxVerify verifies the input transferTx.
 // todo: review
 func TransferTxVerify(transferTx *wire.MsgTxAbe, abeTxInDetails []*AbeTxInDetail) error {
+	if transferTx == nil {
+		return fmt.Errorf("TransferTxVerify: transferTx is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(transferTx.Version)
 	if err != nil {
 		return err
@@ -297,6 +318,9 @@ func TransferTxVerify(transferTx *wire.MsgTxAbe, abeTxInDetails []*AbeTxInDetail
 // reviewed on 2024.01.04
 // ctx review done 2025.12.21
 func GetTxoPrivacyLevel(abeTxo *wire.TxOutAbe) (abecryptoxkey.PrivacyLevel, error) {
+	if abeTxo == nil {
+		return 0, fmt.Errorf("GetTxoPrivacyLevel: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return 0, err
@@ -368,6 +392,9 @@ func ExtractCoinAddressFromTxo(abeTxo *wire.TxOutAbe) (coinAddress []byte, err e
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinDetectByCoinDetectorRootKey(abeTxo *wire.TxOutAbe, coinDetectorRootKey []byte) (bool, error) {
+	if abeTxo == nil {
+		return false, fmt.Errorf("TxoCoinDetectByCoinDetectorRootKey: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return false, err
@@ -390,6 +417,9 @@ func TxoCoinDetectByCoinDetectorRootKey(abeTxo *wire.TxOutAbe, coinDetectorRootK
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinDetectByCryptoDetectorKey(abeTxo *wire.TxOutAbe, cryptoDetectorKey []byte) (bool, error) {
+	if abeTxo == nil {
+		return false, fmt.Errorf("TxoCoinDetectByCryptoDetectorKey: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return false, err
@@ -410,6 +440,9 @@ func TxoCoinDetectByCryptoDetectorKey(abeTxo *wire.TxOutAbe, cryptoDetectorKey [
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinReceiveByRootSeeds(abeTxo *wire.TxOutAbe, coinValueKeyRootSeed []byte, coinDetectorRootKey []byte) (valid bool, value uint64, err error) {
+	if abeTxo == nil {
+		return false, 0, fmt.Errorf("TxoCoinReceiveByRootSeeds: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return false, 0, err
@@ -430,6 +463,9 @@ func TxoCoinReceiveByRootSeeds(abeTxo *wire.TxOutAbe, coinValueKeyRootSeed []byt
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinReceiveByRandSeeds(abeTxo *wire.TxOutAbe, coinValueKeyRandSeed []byte, coinDetectorKey []byte) (valid bool, value uint64, err error) {
+	if abeTxo == nil {
+		return false, 0, fmt.Errorf("TxoCoinReceiveByRandSeeds: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return false, 0, err
@@ -450,6 +486,9 @@ func TxoCoinReceiveByRandSeeds(abeTxo *wire.TxOutAbe, coinValueKeyRandSeed []byt
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinReceiveByKeys(abeTxo *wire.TxOutAbe, cryptoAddress []byte, cryptoValueSecretKey []byte) (bool, uint64, error) {
+	if abeTxo == nil {
+		return false, 0, fmt.Errorf("TxoCoinReceiveByKeys: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return false, 0, err
@@ -489,6 +528,9 @@ func PseudonymTxoCoinParse(abeTxo *wire.TxOutAbe) (coinAddress []byte, coinValue
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinSerialNumberGenByRootSeed(abeTxo *wire.TxOutAbe, ringId wire.RingId, txoIndexInRing uint8, coinSerialNumberKeyRootSeed []byte) ([]byte, error) {
+	if abeTxo == nil {
+		return nil, fmt.Errorf("TxoCoinSerialNumberGenByRootSeed: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return nil, err
@@ -509,6 +551,9 @@ func TxoCoinSerialNumberGenByRootSeed(abeTxo *wire.TxOutAbe, ringId wire.RingId,
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinSerialNumberGenByRandSeed(abeTxo *wire.TxOutAbe, ringId wire.RingId, txoIndexInRing uint8, coinSerialNumberKeyRandSeed []byte) ([]byte, error) {
+	if abeTxo == nil {
+		return nil, fmt.Errorf("TxoCoinSerialNumberGenByRandSeed: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return nil, err
@@ -529,6 +574,9 @@ func TxoCoinSerialNumberGenByRandSeed(abeTxo *wire.TxOutAbe, ringId wire.RingId,
 // todo: review
 // ctx review done 2025.12.22
 func TxoCoinSerialNumberGenByKey(abeTxo *wire.TxOutAbe, ringId wire.RingId, txoIndexInRing uint8, cryptoSerialNumberSecretKey []byte) ([]byte, error) {
+	if abeTxo == nil {
+		return nil, fmt.Errorf("TxoCoinSerialNumberGenByKey: the input abeTxo is nil")
+	}
 	cryptoScheme, err := abecryptoxparam.GetCryptoSchemeByTxVersion(abeTxo.Version)
 	if err != nil {
 		return nil, err

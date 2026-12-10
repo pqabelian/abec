@@ -82,6 +82,9 @@ func AutTransferTxGen(autScriptVersion uint32, autTxInputDescs []*AutTxInputDesc
 // AutTransferTxVerify verifies the input AutTransferTx.
 // ctx review done 2025.12.22
 func AutTransferTxVerify(autTransferTx *wire.AutTransferTx) error {
+	if autTransferTx == nil {
+		return fmt.Errorf("AutTransferTxVerify: nil tx")
+	}
 	cryptoScheme, err := abecryptoxparamctx.GetCryptoSchemeByAutScriptVersion(autTransferTx.Version)
 	if err != nil {
 		return err
@@ -149,6 +152,9 @@ func GetAutTxoScriptSize(autScriptVersion uint32, autTxoType AutTxoType) (int, e
 // ExtractAutTxoValue extracts the value of the input AutTxo.
 // ctx review done 2025.12.22
 func ExtractAutTxoValue(autTxo *wire.AutTxo, cryptoValuePublicKey []byte, cryptoValueSecretKey []byte) (uint64, error) {
+	if autTxo == nil {
+		return 0, fmt.Errorf("ExtractAutTxoValue: nil autTxo")
+	}
 	cryptoScheme, err := abecryptoxparamctx.GetCryptoSchemeByAutScriptVersion(autTxo.Version)
 	if err != nil {
 		return 0, err
